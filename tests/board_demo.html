@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Demo Papan Chess Helper</title>
+<style>
+  :root { color-scheme: light; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    background: #f3f4f6; color: #111827;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { display: flex; gap: 28px; align-items: flex-start; padding: 28px; }
+  .board-shell { position: relative; }
+  #board {
+    position: relative; width: 480px; height: 480px;
+    background-image: repeating-conic-gradient(#ebecd0 0% 25%, #739552 0% 50%);
+    background-size: 25% 25%;
+    border-radius: 4px; overflow: hidden;
+    box-shadow: 0 12px 30px rgba(0,0,0,.22);
+    user-select: none;
+  }
+  .piece {
+    position: absolute; width: 12.5%; height: 12.5%;
+    display: grid; place-items: center;
+    font-size: 42px; line-height: 1; cursor: default;
+    z-index: 2;
+  }
+  .piece.wp, .piece.wn, .piece.wb, .piece.wr, .piece.wq, .piece.wk {
+    color: #fff; text-shadow: 0 0 1px #111, 0 1px 2px rgba(0,0,0,.65);
+  }
+  .piece.bp, .piece.bn, .piece.bb, .piece.br, .piece.bq, .piece.bk {
+    color: #1f2937; text-shadow: 0 0 1px #fff;
+  }
+  .highlight {
+    position: absolute; width: 12.5%; height: 12.5%;
+    background: rgba(255, 235, 59, .45); z-index: 1;
+  }
+  .panel { width: 260px; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  p { line-height: 1.5; font-size: 14px; color: #374151; }
+  .clock {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 190px; height: 48px; margin-bottom: 10px; padding: 0 14px;
+    border-radius: 6px; background: #e5e7eb; font-weight: 700;
+    font-variant-numeric: tabular-nums; box-sizing: border-box;
+  }
+  .clock-player-turn { background: #d1fae5; box-shadow: inset 0 0 0 2px #10b981; }
+  .clock .who { font-size: 13px; font-weight: 600; color: #4b5563; }
+  button {
+    display: block; width: 100%; margin: 8px 0; padding: 10px 12px;
+    border: 1px solid #d1d5db; border-radius: 6px; background: #fff;
+    font: inherit; cursor: pointer;
+  }
+  button:hover { background: #f9fafb; }
+  code { background: #e5e7eb; padding: 1px 4px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="board-shell">
+    <div class="clock clock-black" id="clock-black">
+      <span class="who">Hitam</span><span>5:00</span>
+    </div>
+    <div id="board" class="board" aria-label="Papan catur demo"></div>
+    <div class="clock clock-white clock-player-turn" id="clock-white" style="margin-top:10px;margin-bottom:0">
+      <span class="who">Putih</span><span>5:00</span>
+    </div>
+  </div>
+  <div class="panel">
+    <h1>Demo Chess Helper</h1>
+    <p>
+      Halaman lokal ini meniru DOM chess.com: elemen <code>.piece</code>
+      dengan class petak <code>square-52</code>. Jalankan:
+    </p>
+    <p><code>python chess_helper.py --url file:///.../tests/board_demo.html</code></p>
+    <button onclick="demoMove('e2','e4')">Putih: e2-e4</button>
+    <button onclick="demoMove('e7','e5')">Hitam: e7-e5</button>
+    <button onclick="demoMove('g1','f3')">Putih: Ng1-f3</button>
+    <button onclick="demoFlip()">Balik papan</button>
+  </div>
+</div>
+<script>
+  const START = {
+    a1: 'R', b1: 'N', c1: 'B', d1: 'Q', e1: 'K', f1: 'B', g1: 'N', h1: 'R',
+    a2: 'P', b2: 'P', c2: 'P', d2: 'P', e2: 'P', f2: 'P', g2: 'P', h2: 'P',
+    a7: 'p', b7: 'p', c7: 'p', d7: 'p', e7: 'p', f7: 'p', g7: 'p', h7: 'p',
+    a8: 'r', b8: 'n', c8: 'b', d8: 'q', e8: 'k', f8: 'b', g8: 'n', h8: 'r'
+  };
+  const GLYPH = {
+    K: '\u2654', Q: '\u2655', R: '\u2656', B: '\u2657', N: '\u2658', P: '\u2659',
+    k: '\u265A', q: '\u265B', r: '\u265C', b: '\u265D', n: '\u265E', p: '\u265F'
+  };
+  const board = document.getElementById('board');
+  let position = { ...START };
+  let flipped = false;
+  let turn = 'white';
+  let lastMove = null;
+
+  function visualCell(square) {
+    const file = square.charCodeAt(0) - 97;
+    const rank = parseInt(square[1], 10) - 1;
+    return flipped
+      ? { col: 7 - file, row: rank }
+      : { col: file, row: 7 - rank };
+  }
+
+  function render() {
+    board.innerHTML = '';
+    board.classList.toggle('flipped', flipped);
+
+    if (lastMove) {
+      for (const square of lastMove) {
+        const cell = visualCell(square);
+        const highlight = document.createElement('div');
+        highlight.className = 'highlight square-' + square;
+        highlight.style.left = cell.col * 12.5 + '%';
+        highlight.style.top = cell.row * 12.5 + '%';
+        board.appendChild(highlight);
+      }
+    }
+
+    for (const [square, piece] of Object.entries(position)) {
+      const color = piece === piece.toUpperCase() ? 'white' : 'black';
+      const type = piece.toLowerCase();
+      const cell = visualCell(square);
+      const el = document.createElement('div');
+      el.className = 'piece ' + color[0] + type + ' square-' + square;
+      el.textContent = GLYPH[piece];
+      el.style.left = cell.col * 12.5 + '%';
+      el.style.top = cell.row * 12.5 + '%';
+      board.appendChild(el);
+    }
+
+    const whiteClock = document.getElementById('clock-white');
+    const blackClock = document.getElementById('clock-black');
+    whiteClock.classList.toggle('clock-player-turn', turn === 'white');
+    blackClock.classList.toggle('clock-player-turn', turn === 'black');
+  }
+
+  function demoMove(from, to) {
+    const piece = position[from];
+    if (!piece) return false;
+    const fileDelta = (to.charCodeAt(0) - from.charCodeAt(0));
+    const rankDelta = parseInt(to[1], 10) - parseInt(from[1], 10);
+
+    delete position[from];
+    delete position[to]; // tangkapan sederhana
+    position[to] = piece;
+
+    // Rokade sederhana: pindahkan benteng juga.
+    if (piece.toLowerCase() === 'k' && Math.abs(fileDelta) === 2) {
+      const rookFrom = String.fromCharCode(from.charCodeAt(0) + (fileDelta > 0 ? 3 : -4)) + from[1];
+      const rookTo = String.fromCharCode(from.charCodeAt(0) + (fileDelta > 0 ? 1 : -1)) + from[1];
+      if (position[rookFrom]) {
+        position[rookTo] = position[rookFrom];
+        delete position[rookFrom];
+      }
+    }
+
+    lastMove = [from, to];
+    turn = turn === 'white' ? 'black' : 'white';
+    render();
+    return true;
+  }
+
+  function demoFlip() {
+    flipped = !flipped;
+    render();
+  }
+
+  window.demoMove = demoMove;
+  window.demoFlip = demoFlip;
+  window.demoPosition = () => ({ ...position });
+  render();
+
+  // Mode uji otomatis: buka board_demo.html?auto=1
+  if (new URLSearchParams(location.search).has('auto')) {
+    const script = [
+      ['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'],
+      ['b8', 'c6'], ['f1', 'c4'], ['f8', 'c5']
+    ];
+    let index = 0;
+    setInterval(() => {
+      if (index >= script.length) return;
+      const [from, to] = script[index];
+      index += 1;
+      demoMove(from, to);
+    }, 1800);
+  }
+</script>
+</body>
+</html>

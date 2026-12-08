@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+.venv/
+.browser-profile/
+.browser-profile-*/
+.pytest_cache/
+tests/_*.png
